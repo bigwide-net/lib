@@ -85,7 +85,7 @@
     .fd-reader { height: 48px; font-size: 17px; }
     .fd-open { min-height: 52px; font-size: 19px; }
     .fd-hint, .fd-remember, .fd-new p { font-size: 16px; }
-    .fd-url-box code { height: 44px; line-height: 40px; font-size: 13px; padding: 0 10px; }
+    .fd-url-box input { height: 44px; padding: 0 12px; }
     .fd-url-box button { height: 44px; min-width: 0; padding: 0 14px; font-size: 16px; }
     .fd-foot { padding: 12px 16px; }
 }
