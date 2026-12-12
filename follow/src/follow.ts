@@ -6,15 +6,42 @@ import { writeClipboard } from './clipboard';
 // in localStorage right away (unchecking forgets it), and the next "Follow" goes straight to it. The
 // last reader, "Custom", is a URL template the visitor enters (kept in localStorage too). The dialog
 // markup comes from the site (followDialog in lib/follow/templates/follow-dialog.njk, with the site's
-// own reader list); each Follow button carries its feed as JSON in data-follow. See ../README.md.
+// own reader list); each Follow button carries its feed as JSON in data-follow. A feed published as
+// both JSON Feed and RSS shows the JSON Feed, with a link under its URL to switch to RSS and back. See
+// ../README.md.
 
-/** The JSON in a Follow button's data-follow. */
-export interface FollowFeed extends ReaderUrlFeed {
+/** The JSON in a Follow button's data-follow. The feed's URL is `url`, or `jsonUrl` and/or `rssUrl`
+ *  for a feed in both formats: with both, the dialog shows the JSON Feed and offers the RSS version;
+ *  with one, that one is the feed. */
+export interface FollowFeed extends Omit<ReaderUrlFeed, 'url'> {
     title: string;
     /** "host · category · frequency" */
     meta?: string;
     iconUrl?: string;
+    /** The feed's URL; not needed with jsonUrl or rssUrl. */
+    url?: string;
+    /** The feed as JSON Feed. */
+    jsonUrl?: string;
+    /** The feed as RSS. */
+    rssUrl?: string;
 }
+
+export type FeedFormat = 'json' | 'rss';
+
+/** A feed as the dialog shows it: in one format, whose URL is `url`. */
+type ShownFeed = FollowFeed & {url: string};
+
+/** Whether the feed comes in both formats, so the visitor can switch between them. */
+export const hasBothFormats = (feed: FollowFeed) => !!feed.jsonUrl && !!feed.rssUrl;
+
+/** The feed in `format` if it has that one, else as JSON Feed, else as RSS, else its `url`. */
+export function inFormat(feed: FollowFeed, format?: FeedFormat): ShownFeed {
+    const url = format == 'rss' && feed.rssUrl || feed.jsonUrl || feed.rssUrl || feed.url || '';
+    return {...feed, url};
+}
+
+/** The format `feed.url` is in, for a feed in both formats. */
+const formatOf = (feed: ShownFeed): FeedFormat => hasBothFormats(feed) && feed.url == feed.rssUrl ? 'rss' : 'json';
 
 export const REMEMBER_KEY = 'followReader';
 /** The URL template of the custom reader. */
@@ -56,7 +83,7 @@ const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || /Macintosh/.
 const unusable = (template: string, feed: FollowFeed) => needsSite(template) && !feed.site || iosOnly(template) && !isIos();
 
 /** The subscribe URL of a reader button, undefined for a custom reader without a usable URL. */
-function subscribeUrl(button: HTMLElement, feed: FollowFeed, customTemplate = customStorage.get()): string | undefined {
+function subscribeUrl(button: HTMLElement, feed: ShownFeed, customTemplate = customStorage.get()): string | undefined {
     const template = button.dataset.readerUrl;
     if (template != undefined) return unusable(template, feed) ? undefined : readerUrl(template, feed);
     return customTemplate && !customReaderError(customTemplate) ? customReaderUrl(customTemplate, feed.url) : undefined;
@@ -64,7 +91,7 @@ function subscribeUrl(button: HTMLElement, feed: FollowFeed, customTemplate = cu
 
 /** Points "Open in …" at the selected reader; disabled (with the custom URL's error, once the visitor
  *  edited it or tried to open it) while the custom reader has no usable URL. */
-function updateOpen(dialog: HTMLElement, feed: FollowFeed, showError = false): void {
+function updateOpen(dialog: HTMLElement, feed: ShownFeed, showError = false): void {
     const button = selectedReader(dialog);
     if (!button) return;
     const open = dialog.querySelector<HTMLAnchorElement>('#fd-open')!;
@@ -82,7 +109,7 @@ function updateOpen(dialog: HTMLElement, feed: FollowFeed, showError = false): v
     input.toggleAttribute('aria-invalid', !!error);
 }
 
-function selectReader(dialog: HTMLElement, feed: FollowFeed, name: string | undefined): void {
+function selectReader(dialog: HTMLElement, feed: ShownFeed, name: string | undefined): void {
     const button = shownReaders(dialog).find(b => b.dataset.reader == name);
     for (const b of readerButtons(dialog))
         b.setAttribute('aria-checked', String(b == button));
@@ -108,7 +135,19 @@ export function shuffleReaders(dialog: HTMLElement): void {
     buttons[0]?.parentElement?.append(...buttons, ...readerButtons(dialog).filter(b => b.dataset.custom != undefined));
 }
 
-function fillDialog(dialog: HTMLDialogElement, feed: FollowFeed): void {
+/** The feed's URL in the field, and under it the link to the other format (only for feeds in both):
+ *  "RSS" while the JSON Feed is shown, "JSON Feed" while the RSS is. */
+function showFormat(dialog: HTMLElement, feed: ShownFeed): void {
+    dialog.querySelector<HTMLInputElement>('#fd-url')!.value = feed.url;
+    const toggle = dialog.querySelector<HTMLButtonElement>('#fd-format'); // not on every site
+    if (!toggle) return;
+    toggle.hidden = !hasBothFormats(feed);
+    const rss = formatOf(feed) == 'rss';
+    toggle.textContent = rss ? 'JSON Feed' : 'RSS';
+    toggle.setAttribute('aria-label', rss ? 'Show the feed as JSON Feed' : 'Show the feed as RSS');
+}
+
+function fillDialog(dialog: HTMLDialogElement, feed: ShownFeed): void {
     // data-order="fixed" (webpup): the site's order, e.g. its own reader first.
     if (dialog.dataset.order != 'fixed')
         shuffleReaders(dialog);
@@ -121,7 +160,7 @@ function fillDialog(dialog: HTMLDialogElement, feed: FollowFeed): void {
     dialog.querySelector('#fd-meta')!.textContent = feed.meta || '';
     const feedName = dialog.querySelector('#fd-feed-name'); // not on every site
     if (feedName) feedName.textContent = feed.title;
-    dialog.querySelector<HTMLInputElement>('#fd-url')!.value = feed.url;
+    showFormat(dialog, feed);
     showCopyState(dialog);
     dialog.querySelector('#fd-back')!.textContent = dialog.dataset.back || `Back to ${feed.title}`;
     const input = customInput(dialog);
@@ -135,8 +174,10 @@ function fillDialog(dialog: HTMLDialogElement, feed: FollowFeed): void {
 }
 
 /** "Follow": straight to the remembered reader, else (also for a custom reader without a usable
- *  URL) the dialog. */
-export function follow(feed: FollowFeed, dialog: HTMLDialogElement, forceDialog = false): void {
+ *  URL) the dialog. A feed in both formats is followed as JSON Feed, unless the visitor switches. */
+export function follow(given: FollowFeed, dialog: HTMLDialogElement, forceDialog = false): void {
+    const feed = inFormat(given);
+    current = feed;
     const remembered = forceDialog ? undefined : readerButtons(dialog).find(b => b.dataset.reader == storage.get());
     const url = remembered && subscribeUrl(remembered, feed);
     if (url) {
@@ -170,7 +211,7 @@ async function copyUrl(dialog: HTMLDialogElement, url: string): Promise<void> {
     showCopyState(dialog, copied ? 'copied' : 'failed');
 }
 
-let current: FollowFeed | undefined;
+let current: ShownFeed | undefined;
 let initialized = false;
 
 const getDialog = () => document.getElementById('follow-dialog') as HTMLDialogElement | null;
@@ -183,7 +224,6 @@ function onPageClick(e: MouseEvent): void {
     const feed = feedOf(trigger);
     if (!feed) return; // the feed page's feed isn't loaded yet
     trigger.closest('details')?.removeAttribute('open');
-    current = feed;
     follow(feed, dialog, trigger.classList.contains('follow-choose'));
 }
 
@@ -208,6 +248,13 @@ function onDialogClick(e: MouseEvent): void {
         return dialog.close(); // the link itself opens the reader in a new tab
     if (target.id == 'fd-url')
         return (target as HTMLInputElement).select();
+    if (target.closest('#fd-format')) {
+        // The other format: in the field, for Copy, and for "Open in …".
+        current = inFormat(current, formatOf(current) == 'rss' ? 'json' : 'rss');
+        showFormat(dialog, current);
+        showCopyState(dialog);
+        return updateOpen(dialog, current);
+    }
     if (target.closest('#fd-copy'))
         copyUrl(dialog, current.url);
 }

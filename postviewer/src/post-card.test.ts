@@ -1,4 +1,5 @@
 import { createPostParts, createPostBody } from './post-card';
+import { INREPLYTO_EXTENSION, removeFallbackHtml } from './fallback';
 import { createSessionConsent, type EmbedConsentApi } from './embed-consent';
 import type { Post } from './types';
 
@@ -89,6 +90,23 @@ describe('createPostParts', () => {
     expect(link.getAttribute('title')).toBe('https://demo.rss.chat/?id=798');
   });
 
+  it('removes the "In reply to …" fallback from the body (RFC-8), as the byline shows the reply target', () => {
+    const fallback = '<p class="without-extension-source-inreplyto">In reply to <a href="https://demo.rss.chat/?id=798">Dave Winer</a></p>';
+    const inReplyTo = { value: 'https://demo.rss.chat/?id=798', isPermalink: true, feedTitle: 'Dave Winer' };
+    const parts = createPostParts(post({ inReplyTo, description: `${fallback}<p>I disagree.</p>` }), { feedName: 'F', consent: allowAll });
+    expect(parts.find(p => p.className == 'postByline')!.textContent).toBe('In reply to Dave Winer');
+    expect(parts.at(-1)!.innerHTML).toBe('<p>I disagree.</p>');
+    // Also without inReplyTo: support decides, not the data.
+    expect(createPostParts(post({ description: `${fallback}<p>x</p>` }), { feedName: 'F', consent: allowAll }).at(-1)!.innerHTML).toBe('<p>x</p>');
+  });
+
+  it('counts a body image as leading even after an "In reply to …" fallback', () => {
+    const imageUrl = 'https://cdn.example/images/lead-photo.jpg';
+    const description = '<p class="without-extension-source-inreplyto">In reply to <a href="https://a.example/p/1">A blog with a really rather long title, so long that it fills most of a line</a></p>'
+      + '<img src="https://cdn.example/images/lead-photo-1200.jpg">';
+    expect(classes(createPostParts(post({ imageUrl, description }), { feedName: 'F', consent: allowAll }))).not.toContain('postImage');
+  });
+
   it('shows the lead image unless the body already contains it', () => {
     const imageUrl = 'https://cdn.example/images/lead-photo.jpg';
     expect(classes(createPostParts(post({ imageUrl }), { feedName: 'F', consent: allowAll }))).toContain('postImage');
@@ -126,5 +144,24 @@ describe('createPostBody', () => {
   it('runs the hydrators (e.g. TikTok video ids)', () => {
     const body = createPostBody('<blockquote class="tiktok-embed" cite="https://www.tiktok.com/@a/video/123"><p>t</p></blockquote>', allowAll);
     expect(body.querySelector('blockquote')!.getAttribute('data-video-id')).toBe('123');
+  });
+});
+
+describe('fallback HTML', () => {
+  it('createPostBody removes the fallbacks of the extensions it is given, before sanitizing', () => {
+    const html = '<header class="without-extension-source-inreplyto">In reply to A</header><p>Yes.</p>';
+    expect(createPostBody(html, allowAll).textContent).toBe('In reply to AYes.');
+    expect(createPostBody(html, allowAll, false, [INREPLYTO_EXTENSION]).innerHTML).toBe('<p>Yes.</p>');
+  });
+
+  it('removeFallbackHtml matches whole class tokens only and leaves HTML without fallbacks alone', () => {
+    const ext = [INREPLYTO_EXTENSION];
+    expect(removeFallbackHtml('<p class="a\twithout-extension-source-inreplyto b">x <img src="y.png"></p><p>Yes.</p>', ext)).toBe('<p>Yes.</p>');
+    expect(removeFallbackHtml('<p class="without-extension-source-inreplyto-x">x</p>', ext)).toBe('<p class="without-extension-source-inreplyto-x">x</p>');
+    expect(removeFallbackHtml('<p class="no-source-inreplyto">x</p>', ext)).toBe('<p class="no-source-inreplyto">x</p>');
+    expect(removeFallbackHtml('<p class="without-extension-actions">x</p>', ext)).toBe('<p class="without-extension-actions">x</p>');
+    const untouched = '<p>a &amp; b<br/>';
+    expect(removeFallbackHtml(untouched, ext)).toBe(untouched);
+    expect(removeFallbackHtml(undefined, ext)).toBeUndefined();
   });
 });

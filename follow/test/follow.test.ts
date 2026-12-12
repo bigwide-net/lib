@@ -8,8 +8,8 @@ const feed = { id: 'fqo', friendlyId: 'billboard', title: 'Billboard', url: 'htt
 
 // The markup of a site's follow button and of followDialog
 // (../templates/follow-dialog.njk), reduced to what follow.ts uses.
-const PAGE = (back = '') => `
-    <div class="follow" id="follow" data-follow='${JSON.stringify(feed)}'><button class="follow-label">Follow</button>
+const PAGE = (back = '', data: object = feed) => `
+    <div class="follow" id="follow" data-follow='${JSON.stringify(data)}'><button class="follow-label">Follow</button>
         <details class="follow-more" open><button class="follow-choose">Choose a reader…</button></details></div>
     <a href="#follow" data-follow-open>Follow</a>
     <dialog id="follow-dialog" ${back ? `data-back="${back}"` : ''}>
@@ -26,7 +26,7 @@ const PAGE = (back = '') => `
         <button class="fd-none" data-reader="">none</button>
         <div class="fd-open-box"><a id="fd-open" href="#"></a><span class="fd-reader-name"></span><span id="fd-feed-name"></span></div>
         <div class="fd-new" hidden></div>
-        <input id="fd-url" readonly><button id="fd-copy">Copy</button>
+        <input id="fd-url" readonly><button id="fd-copy">Copy</button><button id="fd-format" hidden></button>
         <button data-fd-close><span id="fd-back"></span></button>
     </dialog>`;
 
@@ -330,5 +330,67 @@ describe('follow menu', () => {
     it('closes on Escape', () => {
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
         expect(menu().open).toBe(false);
+    });
+
+    describe('JSON Feed and RSS', () => {
+        const both = { title: 'Town Square', jsonUrl: 'https://fb.example/groups/town/posts.json', rssUrl: 'https://fb.example/groups/town/posts.xml' };
+        const open = (data: object) => {
+            document.body.innerHTML = PAGE('', data);
+            click('.follow-label');
+        };
+
+        it('shows the JSON Feed of a feed in both formats, and switches to RSS and back', () => {
+            open(both);
+            expect($<HTMLInputElement>('#fd-url').value).toBe(both.jsonUrl);
+            expect($('#fd-format').hidden).toBe(false);
+            expect($('#fd-format').textContent).toBe('RSS');
+            click('.fd-reader[data-reader="Feedly"]');
+            expect($<HTMLAnchorElement>('#fd-open').href).toBe('https://feedly.com/i/subscription/feed/' + encodeURIComponent(both.jsonUrl));
+
+            click('#fd-format');
+            expect($<HTMLInputElement>('#fd-url').value).toBe(both.rssUrl);
+            expect($('#fd-format').textContent).toBe('JSON Feed');
+            expect($<HTMLAnchorElement>('#fd-open').href).toBe('https://feedly.com/i/subscription/feed/' + encodeURIComponent(both.rssUrl));
+
+            click('#fd-format');
+            expect($<HTMLInputElement>('#fd-url').value).toBe(both.jsonUrl);
+            expect($('#fd-format').textContent).toBe('RSS');
+        });
+
+        it('copies the format shown', async () => {
+            const writeText = jest.fn().mockResolvedValue(undefined);
+            Object.assign(navigator, { clipboard: { writeText } });
+            open(both);
+            click('#fd-format');
+            click('#fd-copy');
+            await new Promise(r => setTimeout(r, 0));
+            expect(writeText).toHaveBeenCalledWith(both.rssUrl);
+        });
+
+        it('starts with the JSON Feed again on the next Follow', () => {
+            open(both);
+            click('#fd-format');
+            dialog().close();
+            click('.follow-label');
+            expect($<HTMLInputElement>('#fd-url').value).toBe(both.jsonUrl);
+        });
+
+        it.each([
+            [{ title: 'J', jsonUrl: 'https://x.example/feed.json' }, 'https://x.example/feed.json'],
+            [{ title: 'R', rssUrl: 'https://x.example/feed.xml' }, 'https://x.example/feed.xml'],
+            [{ title: 'U', url: 'https://x.example/rss' }, 'https://x.example/rss'],
+        ])('shows a feed in one format without the switch: %j', (data, url) => {
+            open(data);
+            expect($<HTMLInputElement>('#fd-url').value).toBe(url);
+            expect($('#fd-format').hidden).toBe(true);
+        });
+
+        it('goes to the remembered reader with the JSON Feed', () => {
+            localStorage.setItem(REMEMBER_KEY, 'Inoreader');
+            const opened = jest.spyOn(window, 'open').mockImplementation(() => null);
+            open(both);
+            expect(opened).toHaveBeenCalledWith('https://www.inoreader.com/?add_feed=' + encodeURIComponent(both.jsonUrl), '_blank', 'noopener');
+            opened.mockRestore();
+        });
     });
 });

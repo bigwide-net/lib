@@ -129,12 +129,6 @@ a.postHandle:hover {
   text-underline-offset: 2px;
 }
 
-/* Reply fallback markup (NO_SOURCE_INREPLYTO_CLASS) that blog generators add for readers without
-   source:inReplyTo support; we show the reply target in the byline instead. */
-.postBody .no-source-inreplyto {
-  display: none;
-}
-
 /* "In reply to <link>" (source:inReplyTo), the byline's second line. */
 .postInReplyTo {
   overflow-wrap: anywhere;

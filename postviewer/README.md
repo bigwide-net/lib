@@ -35,7 +35,16 @@ loadExternalScripts(post.externalScripts, card, consent.isAllowed);  // after at
 - **`createPostParts(post, opts)`** returns the parts in order. Titleless (Tweet-style) posts
   have no title element. Wrap the parts in your own card element and add your own actions
   ("Original Post" etc.). `opts.headerActions` goes beside the meta line.
-- **`createPostBody(html, consent)`** returns only the body.
+- **`createPostBody(html, consent, offline?, fallbacks?)`** returns only the body.
+- **Fallback HTML ([RFC-8](https://github.com/bigwide-net/RFCs/blob/main/RFC-8-Fallback-HTML.md)):**
+  the byline shows what a post replies to, so `createPostParts` removes the "In reply to …" line
+  that publishers put at the start of replies (`class="without-extension-source-inreplyto"`, RFC-1)
+  from the body, with its content, before it renders it or derives anything from it
+  (`POST_PARTS_FALLBACKS`). Comment lists remove it too: a comment is shown below what it answers.
+  `createPostBody` removes only the fallbacks of the extensions in `fallbacks`; pass
+  `[INREPLYTO_EXTENSION]` where your view shows the reply target. `removeFallbackHtml` and
+  `removeFallbackElements` do the same for HTML strings and parsed nodes. The sanitizer keeps
+  `class`, so fallbacks of other extensions are shown as ordinary HTML.
 - **Detached rendering:** both build the body while it is detached from the document, so an
   unconsented iframe never issues a request.
 - **Containers:** give the card (or an ancestor) `container-type: inline-size`, so the

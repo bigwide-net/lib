@@ -2,6 +2,7 @@ import { newHtml } from './dom';
 import { formatPublishedTime, parseAuthor } from './format';
 import { renderMarkdown, safeUrl } from './markdown';
 import { renderSimpleHtml } from './simple-html';
+import { INREPLYTO_EXTENSION } from './fallback';
 import { createChevronSvg } from './svg';
 
 // Comments from a comment feed: an RSS 2.0 feed whose items are the replies to a post. Two kinds:
@@ -35,8 +36,9 @@ import { createChevronSvg } from './svg';
 //   _source.markdown (source:markdown) and, for their own replies, _source.comments.
 //
 // The body is source:markdown if there is one, else the HTML (content:encoded, else description)
-// through renderSimpleHtml. The feed is untrusted: both renderers build DOM nodes only and allow
-// only safe URLs.
+// through renderSimpleHtml, without the "In reply to …" line of replies (fallback HTML of RFC-1
+// inReplyTo, bigwide.net RFC-8): a comment is shown below what it answers. The feed is untrusted:
+// both renderers build DOM nodes only and allow only safe URLs.
 
 /** The 'source' namespace. Publishers bind it with http or https, with or without the slash. */
 const isSourceNs = (ns: string | null) => !!ns && /^https?:\/\/source\.scripting\.com\/?$/.test(ns);
@@ -287,7 +289,7 @@ export function createComment(comment: FeedComment, feedUrl: string): HTMLElemen
   ]);
   const base = comment.link ?? feedUrl;
   const body = newHtml('div', { class: 'commentBody' },
-    comment.markdown ? renderMarkdown(comment.markdown, base) : comment.html ? renderSimpleHtml(comment.html, base) : []);
+    comment.markdown ? renderMarkdown(comment.markdown, base) : comment.html ? renderSimpleHtml(comment.html, base, [INREPLYTO_EXTENSION]) : []);
   const article = newHtml('article', { class: 'comment' }, [meta, body]);
   const replies = createReplies(comment);
   if (replies) article.append(replies);

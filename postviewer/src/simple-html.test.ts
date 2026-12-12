@@ -43,6 +43,23 @@ describe('renderSimpleHtml', () => {
     expect(html('<!-- <p>hidden</p> --><!DOCTYPE html><p>shown</p>')).toBe('<p>shown</p>');
   });
 
+  it('drops the fallback HTML of the given extensions with its content, and only that', () => {
+    const fb = (s: string) => {
+      const div = document.createElement('div');
+      div.appendChild(renderSimpleHtml(s, BASE, ['source-inreplyto']));
+      return div.innerHTML;
+    };
+    expect(fb('<p class="without-extension-source-inreplyto">In reply to <a href="https://a.example/1">A</a></p><p>Yes.</p>')).toBe('<p>Yes.</p>');
+    expect(fb('<div class="x without-extension-source-inreplyto"><div>a</div><p>b</p></div><p>Yes.</p>')).toBe('<p>Yes.</p>');
+    // An unclosed paragraph ends where the next one starts.
+    expect(fb("<P CLASS='without-extension-source-inreplyto'>In reply to A<p>Yes.</p>")).toBe('<p>Yes.</p>');
+    expect(fb('<p class="without-extension-source-inreplyto-x">a</p><p class="Without-Extension-Source-InReplyTo">b</p>'))
+      .toBe('<p>a</p><p>b</p>');
+    expect(fb('<p class="without-extension-actions">Vote</p>')).toBe('<p>Vote</p>');
+    // Without the extension, the fallback is ordinary HTML.
+    expect(html('<p class="without-extension-source-inreplyto">In reply to A</p><p>Yes.</p>')).toBe('<p>In reply to A</p><p>Yes.</p>');
+  });
+
   it('limits the nesting depth', () => {
     const div = document.createElement('div');
     div.appendChild(renderSimpleHtml('<div>'.repeat(100) + 'deep', BASE));

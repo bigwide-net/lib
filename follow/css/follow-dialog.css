@@ -68,6 +68,9 @@
 .fd-url-box button { flex: none; height: 52px; min-width: 128px; padding: 0 20px; border: 2px solid var(--ink); background: var(--ink); color: var(--fd-accent-on-dark); font-family: var(--display); font-stretch: 75%; font-weight: 800; font-size: 18px; text-transform: uppercase; letter-spacing: 0.06em; cursor: pointer; border-radius: 0 4px 4px 0; -webkit-user-select: none; user-select: none; transition: background-color 0.15s, color 0.15s; }
 .fd-url-box button[data-state="copied"] { background: var(--fd-accent); color: var(--fd-on-accent); }
 .fd-url-box button[data-state="failed"] { border-color: var(--error); background: var(--error); color: var(--white); }
+/* Under the URL, for feeds in both formats: switches between JSON Feed and RSS. */
+.fd-format { align-self: flex-start; margin-top: -2px; padding: 2px 0; border: 0; background: none; color: var(--text-2); font-family: var(--mono); font-size: 13px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.fd-format:hover { color: var(--ink); }
 .fd-foot { border-top: 1px solid var(--line); background: var(--paper); padding: 14px 32px; font-size: 17px; }
 .fd-back { padding: 0; border: 0; background: transparent; color: var(--ink); font-family: var(--fd-text-font, var(--serif)); font-size: 17px; text-decoration: underline; cursor: pointer; }
 
