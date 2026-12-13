@@ -45,6 +45,11 @@ loadExternalScripts(post.externalScripts, card, consent.isAllowed);  // after at
   `[INREPLYTO_EXTENSION]` where your view shows the reply target. `removeFallbackHtml` and
   `removeFallbackElements` do the same for HTML strings and parsed nodes. The sanitizer keeps
   `class`, so fallbacks of other extensions are shown as ordinary HTML.
+- **Reactions ([RFC-16](https://github.com/bigwide-net/RFCs/blob/main/RFC-16-Reactions.md)):**
+  `parseReactions(item._reactions)` returns an item's counts, checked (one grapheme cluster per emoji, integers of
+  at least 1), `reactionPolicy()` a feed's offered reactions. Comment feeds give each comment its `reactions`
+  (also from RSS `rm:reaction`); `createCommentList(comments, feedUrl, { reactions })` shows them with the
+  reader's renderer, after the body.
 - **Detached rendering:** both build the body while it is detached from the document, so an
   unconsented iframe never issues a request.
 - **Containers:** give the card (or an ancestor) `container-type: inline-size`, so the

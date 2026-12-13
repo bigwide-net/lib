@@ -4,6 +4,7 @@ import { renderMarkdown, safeUrl } from './markdown';
 import { renderSimpleHtml } from './simple-html';
 import { INREPLYTO_EXTENSION } from './fallback';
 import { createChevronSvg } from './svg';
+import { parseReactions, parseRssReactions, type ReactionCounts } from './reactions';
 
 // Comments from a comment feed: an RSS 2.0 feed whose items are the replies to a post. Two kinds:
 //
@@ -34,6 +35,9 @@ import { createChevronSvg } from './svg';
 // - JSON Feed comment feeds: items with authors[].name, date_published, url, content_html or
 //   content_text, and from the JSON Feed mapping of the source namespace (bigwide.net RFC-1)
 //   _source.markdown (source:markdown) and, for their own replies, _source.comments.
+//
+// Comments may carry the counts of their emoji reactions (bigwide.net RFC-16): `_reactions` in JSON Feed,
+// `rm:reaction` elements in RSS. How they are shown is up to the reader (CommentOptions.reactions).
 //
 // The body is source:markdown if there is one, else the HTML (content:encoded, else description)
 // through renderSimpleHtml, without the "In reply to …" line of replies (fallback HTML of RFC-1
@@ -71,6 +75,19 @@ export interface FeedComment {
   replyTotal?: number;
   /** source:comments @feedUrl, else wfw:commentRss: the feed of those replies. */
   repliesFeedUrl?: string;
+  /** RFC-16 reactions to this comment, in the feed's order; left out without any. */
+  reactions?: ReactionCounts;
+}
+
+export interface CommentOptions {
+  /** Renders a comment's reactions, shown after its body; nothing is shown without it. */
+  reactions?: (reactions: ReactionCounts, comment: FeedComment) => HTMLElement | undefined;
+}
+
+/** Sets `c.reactions` if there are any. */
+function withReactions(c: FeedComment, reactions: ReactionCounts): FeedComment {
+  if (reactions.length) c.reactions = reactions;
+  return c;
 }
 
 const text = (el: Element) => el.textContent?.trim() || undefined;
@@ -127,7 +144,7 @@ function parseComment(item: Element, feedUrl: string): FeedComment {
   // source:comments wins, field by field.
   c.replyCount ??= slashCount;
   c.repliesFeedUrl ??= wfwFeedUrl;
-  return c;
+  return withReactions(c, parseRssReactions(item));
 }
 
 /** Text as HTML for renderSimpleHtml: escaped, line breaks kept. */
@@ -205,7 +222,7 @@ function parseJsonComment(item: any, feedUrl: string): FeedComment {
     c.replyTotal = int(comments.total);
     c.repliesFeedUrl = httpUrl(str(comments.feedUrl), feedUrl);
   }
-  return c;
+  return withReactions(c, parseReactions(item._reactions));
 }
 
 /** The items of a JSON Feed, or undefined if `body` is not one. */
@@ -275,8 +292,8 @@ function createReplies(comment: FeedComment): HTMLElement | undefined {
     : label);
 }
 
-/** One comment: author and time, the Markdown body, and its replies line. */
-export function createComment(comment: FeedComment, feedUrl: string): HTMLElement {
+/** One comment: author and time, the Markdown body, its reactions (if `options` renders them), and its replies line. */
+export function createComment(comment: FeedComment, feedUrl: string, options: CommentOptions = {}): HTMLElement {
   const date = comment.pubDate && !isNaN(Date.parse(comment.pubDate)) ? formatPublishedTime(comment.pubDate) : undefined;
   const meta = newHtml('div', { class: 'commentMeta' }, [
     newHtml('span', { class: 'commentAuthor' }, comment.author ?? 'Anonymous'),
@@ -291,14 +308,16 @@ export function createComment(comment: FeedComment, feedUrl: string): HTMLElemen
   const body = newHtml('div', { class: 'commentBody' },
     comment.markdown ? renderMarkdown(comment.markdown, base) : comment.html ? renderSimpleHtml(comment.html, base, [INREPLYTO_EXTENSION]) : []);
   const article = newHtml('article', { class: 'comment' }, [meta, body]);
+  const reactions = comment.reactions && options.reactions?.(comment.reactions, comment);
+  if (reactions) article.append(reactions);
   const replies = createReplies(comment);
   if (replies) article.append(replies);
   return article;
 }
 
 /** One level of comments; each one's replies open on demand (createReplies). */
-export function createCommentList(comments: FeedComment[], feedUrl: string): HTMLElement {
+export function createCommentList(comments: FeedComment[], feedUrl: string, options: CommentOptions = {}): HTMLElement {
   if (!comments.length)
     return newHtml('div', { class: 'commentList commentListEmpty' }, 'No comments yet.');
-  return newHtml('div', { class: 'commentList' }, comments.map(c => createComment(c, feedUrl)));
+  return newHtml('div', { class: 'commentList' }, comments.map(c => createComment(c, feedUrl, options)));
 }

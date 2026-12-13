@@ -14,6 +14,8 @@ export { INREPLYTO_EXTENSION, fallbackClass, removeFallbackElements, removeFallb
 export { formatPublishedTime, parseAuthor } from './format';
 export { renderMarkdown } from './markdown';
 export { parseCommentsFeed, createComment, createCommentList, repliesLabel } from './comments';
-export type { FeedComment } from './comments';
+export type { FeedComment, CommentOptions } from './comments';
+export { parseReactions, parseRssReactions, reactionPolicy, RM_NS, MAX_REACTIONS } from './reactions';
+export type { ReactionCounts } from './reactions';
 export { EMBED_SERVICES, ExternalScriptUrls } from './types';
 export type { Post, PostInReplyTo, PostVideo, PostVideoSource, YoutubeVideo, ExternalScript, EmbedService } from './types';
