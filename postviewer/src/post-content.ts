@@ -746,3 +746,34 @@ export function replyTargetLabel(reply: PostInReplyTo): string {
 }
 
 const truncateReplyLabel = (label: string) => label.length > REPLY_LABEL_MAX ? label.slice(0, REPLY_LABEL_MAX - 1) + '…' : label;
+
+/** A URL with its fragment percent-decoded, so that item addresses (RFC-17: feed URL + `#` + id)
+ *  compare equal however their ids are encoded. A malformed escape leaves the URL as it is. */
+function decodeFragment(url: string): string {
+  const i = url.indexOf('#');
+  try {
+    return i < 0 ? url : url.slice(0, i + 1) + decodeURIComponent(url.slice(i + 1));
+  } catch {
+    return url;
+  }
+}
+
+/** Whether a share or quote card in the post's HTML names the post that `reply` names (RFC-17).
+ *  Then the card says what the post replies to, and the byline doesn't. A card is an element with
+ *  `sharing-card` and `h-cite`, a share or quote one also has `u-repost-of` or `u-quotation-of`;
+ *  cards inside cards don't count. Its post is its first `a.u-url` that is not inside a nested
+ *  `h-cite`: its item address (`data-feed-href`) or web page (`href`). The HTML is parsed into an
+ *  inert template, so nothing in it loads or runs. */
+export function cardNamesReplyTarget(html: string | undefined, reply: PostInReplyTo): boolean {
+  if (!html?.includes('sharing-card')) return false;
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  const target = decodeFragment(reply.value.trim());
+  const names = (value: string | null) => value != null && decodeFragment(value.trim()) == target;
+  return Array.from(template.content.querySelectorAll('.sharing-card.h-cite.u-repost-of, .sharing-card.h-cite.u-quotation-of'))
+    .filter(card => !card.parentElement?.closest('.sharing-card.h-cite'))
+    .some(card => {
+      const url = Array.from(card.querySelectorAll('a.u-url')).find(a => a.parentElement!.closest('.h-cite') == card);
+      return !!url && (names(url.getAttribute('data-feed-href')) || names(url.getAttribute('href')));
+    });
+}

@@ -8,9 +8,8 @@ import {
   safeSetHTML, retryNoReferrer, stabilizeImageDimensions, hydrateDigestPostEmbeds, hydrateImageOnlyPost,
   hideGhostEmbedFallbackImages, normalizeAsides, collapseBrRuns, markRowspanShiftedCells, relaxTableHeights,
   hydrateAttributedQuotes, hydrateUnsupportedCharts, hydrateInstagramEmbeds, hydrateTikTokEmbeds, hydrateThreadsEmbeds,
-  showImageViewer, isPostImageInBody, postMediaKind, createMediaPlayer, replyTargetHref, replyTargetLabel,
+  showImageViewer, isPostImageInBody, postMediaKind, createMediaPlayer, replyTargetHref, replyTargetLabel, cardNamesReplyTarget,
 } from './post-content';
-import { INREPLYTO_EXTENSION, removeFallbackHtml } from './fallback';
 
 const EXT_LINK = { target: '_blank', rel: 'noopener noreferrer' } as const;
 
@@ -21,13 +20,10 @@ const EXT_LINK = { target: '_blank', rel: 'noopener noreferrer' } as const;
  * is why this builds it in one go. After attaching it, call
  * `loadExternalScripts(post.externalScripts, body, consent.isAllowed)` to let embed scripts run.
  * `offline`: embeds get their offline version instead (prepareEmbedsOffline); don't load scripts.
- * `fallbacks`: the extensions whose fallback HTML (RFC-8) is removed first, because the view shows
- * them itself, e.g. INREPLYTO_EXTENSION where the view shows what the post replies to.
  */
-export function createPostBody(html: string | undefined, consent: EmbedConsentApi, offline = false,
-    fallbacks: readonly string[] = []): HTMLDivElement {
+export function createPostBody(html: string | undefined, consent: EmbedConsentApi, offline = false): HTMLDivElement {
   const body = newHtml('div', { class: 'postBody' }) as HTMLDivElement;
-  safeSetHTML(body, removeFallbackHtml(html || '', fallbacks));
+  safeSetHTML(body, html || '');
   body.querySelectorAll('a[href]').forEach(a => a.classList.add('flowFocussable'));
   hideGhostEmbedFallbackImages(body);
   normalizeAsides(body);
@@ -72,10 +68,6 @@ export interface PostPartsOptions {
   mediaPlayer?: (post: Post) => HTMLElement | undefined;
 }
 
-/** The extensions that createPostParts shows itself, so it removes their fallback HTML (RFC-8) from
- *  the body, whether or not the post uses them: the byline shows what a post replies to. */
-export const POST_PARTS_FALLBACKS: readonly string[] = [INREPLYTO_EXTENSION];
-
 /**
  * The parts of a post card, in order: `.postHeader` (feed name and time), `h1.postTitle`,
  * `.postByline`, the YouTube player, `.postImage`, `.postMedia` and `.postBody`. Optional parts
@@ -86,8 +78,6 @@ export const POST_PARTS_FALLBACKS: readonly string[] = [INREPLYTO_EXTENSION];
 export function createPostParts(post: Post, opts: PostPartsOptions): HTMLElement[] {
   const { feedName, feedHref, feedHandle, feedHandleHref, consent, headerActions, offline = false, mediaPlayer } = opts;
   const link = post.link?.trim();
-  // Everything below uses the body without the fallbacks, not only the rendered body.
-  const description = removeFallbackHtml(post.description, POST_PARTS_FALLBACKS);
 
   const feedEl = feedHref && /^https?:\/\//i.test(feedHref)
     ? newHtml('a', { class: 'postFeed flowFocussable', href: feedHref, ...EXT_LINK }, feedName)
@@ -134,16 +124,16 @@ export function createPostParts(post: Post, opts: PostPartsOptions): HTMLElement
   const appPlayer = ytVideoId || offline ? undefined : mediaPlayer?.(post);
   if (appPlayer) {
     parts.push(appPlayer);
-    const body = createPostBody(description, consent, offline);
+    const body = createPostBody(post.description, consent, offline);
     removeEmbeddedMedia(body, [post.mediaUrl, ...(post.videos ?? []).flatMap(v => v.sources.map(s => s.url))]);
     parts.push(body);
     return parts;
   }
 
   // A video enclosure uses the post image as its poster instead of showing it separately.
-  const mediaKind = ytVideoId ? undefined : postMediaKind({ ...post, description });
+  const mediaKind = ytVideoId ? undefined : postMediaKind(post);
   const imageFile = post.imageUrl?.split('/').pop()?.split('?')[0]?.toLowerCase();
-  if (!ytVideoId && mediaKind != 'video' && imageFile && imageFile.length > 8 && !isPostImageInBody(post.imageUrl, description))
+  if (!ytVideoId && mediaKind != 'video' && imageFile && imageFile.length > 8 && !isPostImageInBody(post.imageUrl, post.description))
     // The image's own alt text where the feed has one; the title says at least what it belongs to.
     parts.push(createLeadImage(post.imageUrl!, post.imageAlt || post.title || ''));
   if (mediaKind)
@@ -151,7 +141,7 @@ export function createPostParts(post: Post, opts: PostPartsOptions): HTMLElement
       ? newHtml('div', { class: `postMedia ${mediaKind}` }, createOfflinePlaceholder(OFFLINE_MEDIA_TEXT))
       : createMediaPlayer(mediaKind, post.mediaUrl!, post.imageUrl));
 
-  parts.push(createPostBody(description, consent, offline));
+  parts.push(createPostBody(post.description, consent, offline));
   return parts;
 }
 
@@ -164,8 +154,9 @@ function removeEmbeddedMedia(body: HTMLElement, urls: (string | undefined)[]) {
   });
 }
 
-// The author and, below it, the post this one replies to (source:inReplyTo). Shows the author's
-// real name; when an email is also known, a click toggles to "Name <email>" and back.
+// The author and, below it, the post this one replies to (source:inReplyTo), unless a share or
+// quote card in the body names that post (RFC-17). Shows the author's real name; when an email is
+// also known, a click toggles to "Name <email>" and back.
 function createByline(post: Post): HTMLElement | undefined {
   const children: (string | Node)[] = [];
   if (post.author) {
@@ -184,7 +175,7 @@ function createByline(post: Post): HTMLElement | undefined {
     }
     children.push('By ', authorSpan);
   }
-  if (post.inReplyTo) {
+  if (post.inReplyTo && !cardNamesReplyTarget(post.description, post.inReplyTo)) {
     const href = replyTargetHref(post.inReplyTo);
     const target = href
       ? newHtml('a', { href, ...EXT_LINK, class: 'flowFocussable', title: href }, replyTargetLabel(post.inReplyTo))

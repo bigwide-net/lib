@@ -1,5 +1,4 @@
 import { createPostParts, createPostBody } from './post-card';
-import { INREPLYTO_EXTENSION, removeFallbackHtml } from './fallback';
 import { createSessionConsent, type EmbedConsentApi } from './embed-consent';
 import type { Post } from './types';
 
@@ -90,21 +89,38 @@ describe('createPostParts', () => {
     expect(link.getAttribute('title')).toBe('https://demo.rss.chat/?id=798');
   });
 
-  it('removes the "In reply to …" fallback from the body (RFC-8), as the byline shows the reply target', () => {
-    const fallback = '<p class="without-extension-source-inreplyto">In reply to <a href="https://demo.rss.chat/?id=798">Dave Winer</a></p>';
-    const inReplyTo = { value: 'https://demo.rss.chat/?id=798', isPermalink: true, feedTitle: 'Dave Winer' };
-    const parts = createPostParts(post({ inReplyTo, description: `${fallback}<p>I disagree.</p>` }), { feedName: 'F', consent: allowAll });
-    expect(parts.find(p => p.className == 'postByline')!.textContent).toBe('In reply to Dave Winer');
-    expect(parts.at(-1)!.innerHTML).toBe('<p>I disagree.</p>');
-    // Also without inReplyTo: support decides, not the data.
-    expect(createPostParts(post({ description: `${fallback}<p>x</p>` }), { feedName: 'F', consent: allowAll }).at(-1)!.innerHTML).toBe('<p>x</p>');
+  it('leaves out the reply target when a share or quote card in the body names the same post (RFC-17)', () => {
+    const feedItem = 'https://slowweb.example.org/feed.json#rss%20moment';
+    const page = 'https://slowweb.example.org/2026/12/rss-moment';
+    const card = (classes: string, attrs: string, inner = '') =>
+      `<blockquote class="${classes}">${inner}<p><strong><a class="u-url p-name" ${attrs}>Why RSS readers are having a moment</a></strong></p></blockquote><p>Good overview.</p>`;
+    const share = (attrs: string, classes = 'sharing-card h-cite u-repost-of') => card(classes, attrs);
+    const shown = (description: string, value = feedItem) =>
+      !!createPostParts(post({ description, inReplyTo: { value, isPermalink: true, feedTitle: 'The Slow Web Journal' } }),
+        { feedName: 'F', consent: allowAll }).find(p => p.className == 'postByline')?.querySelector('.postInReplyTo');
+
+    expect(shown(share(`href="${page}" data-feed-href="${feedItem}"`))).toBe(false);
+    expect(shown(share(`href="${page}" data-feed-href="${feedItem}"`, 'h-cite sharing-card u-quotation-of'))).toBe(false);
+    // The ids compare percent-decoded; a page-only card is named by its href.
+    expect(shown(share(`href="${page}" data-feed-href="https://slowweb.example.org/feed.json#rss moment"`))).toBe(false);
+    expect(shown(share(`href="${page}"`), page)).toBe(false);
+    // Not for a link card, an unmarked h-cite, another post, or a u-url only inside a nested h-cite.
+    expect(shown(share(`href="${page}" data-feed-href="${feedItem}"`, 'sharing-card h-cite'))).toBe(true);
+    expect(shown(share(`href="${page}" data-feed-href="${feedItem}"`, 'h-cite u-repost-of'))).toBe(true);
+    expect(shown(share(`href="${page}" data-feed-href="https://slowweb.example.org/feed.json#other"`))).toBe(true);
+    expect(shown(share(`href="${page}"`))).toBe(true);
+    expect(shown(card('sharing-card h-cite u-repost-of', 'href="https://other.example/"',
+      `<div class="h-cite"><a class="u-url" href="${page}" data-feed-href="${feedItem}">x</a></div>`))).toBe(true);
+    // Nor for a card inside a card, and not without a card.
+    expect(shown(`<blockquote class="sharing-card h-cite">${share(`href="${page}" data-feed-href="${feedItem}"`)}</blockquote>`)).toBe(true);
+    expect(shown('<p>sharing-card</p>')).toBe(true);
   });
 
-  it('counts a body image as leading even after an "In reply to …" fallback', () => {
-    const imageUrl = 'https://cdn.example/images/lead-photo.jpg';
-    const description = '<p class="without-extension-source-inreplyto">In reply to <a href="https://a.example/p/1">A blog with a really rather long title, so long that it fills most of a line</a></p>'
-      + '<img src="https://cdn.example/images/lead-photo-1200.jpg">';
-    expect(classes(createPostParts(post({ imageUrl, description }), { feedName: 'F', consent: allowAll }))).not.toContain('postImage');
+  it('shows a former "In reply to …" fallback line as ordinary text', () => {
+    const description = '<p class="without-extension-source-inreplyto">In reply to <a href="https://demo.rss.chat/?id=798">Dave Winer</a></p><p>I disagree.</p>';
+    const parts = createPostParts(post({ description, inReplyTo: { value: 'https://demo.rss.chat/?id=798', isPermalink: true } }), { feedName: 'F', consent: allowAll });
+    expect(parts.find(p => p.className == 'postByline')!.querySelector('.postInReplyTo')).not.toBeNull();
+    expect(parts.at(-1)!.textContent).toBe('In reply to Dave WinerI disagree.');
   });
 
   it('shows the lead image unless the body already contains it', () => {
@@ -144,24 +160,5 @@ describe('createPostBody', () => {
   it('runs the hydrators (e.g. TikTok video ids)', () => {
     const body = createPostBody('<blockquote class="tiktok-embed" cite="https://www.tiktok.com/@a/video/123"><p>t</p></blockquote>', allowAll);
     expect(body.querySelector('blockquote')!.getAttribute('data-video-id')).toBe('123');
-  });
-});
-
-describe('fallback HTML', () => {
-  it('createPostBody removes the fallbacks of the extensions it is given, before sanitizing', () => {
-    const html = '<header class="without-extension-source-inreplyto">In reply to A</header><p>Yes.</p>';
-    expect(createPostBody(html, allowAll).textContent).toBe('In reply to AYes.');
-    expect(createPostBody(html, allowAll, false, [INREPLYTO_EXTENSION]).innerHTML).toBe('<p>Yes.</p>');
-  });
-
-  it('removeFallbackHtml matches whole class tokens only and leaves HTML without fallbacks alone', () => {
-    const ext = [INREPLYTO_EXTENSION];
-    expect(removeFallbackHtml('<p class="a\twithout-extension-source-inreplyto b">x <img src="y.png"></p><p>Yes.</p>', ext)).toBe('<p>Yes.</p>');
-    expect(removeFallbackHtml('<p class="without-extension-source-inreplyto-x">x</p>', ext)).toBe('<p class="without-extension-source-inreplyto-x">x</p>');
-    expect(removeFallbackHtml('<p class="no-source-inreplyto">x</p>', ext)).toBe('<p class="no-source-inreplyto">x</p>');
-    expect(removeFallbackHtml('<p class="without-extension-actions">x</p>', ext)).toBe('<p class="without-extension-actions">x</p>');
-    const untouched = '<p>a &amp; b<br/>';
-    expect(removeFallbackHtml(untouched, ext)).toBe(untouched);
-    expect(removeFallbackHtml(undefined, ext)).toBeUndefined();
   });
 });

@@ -1,6 +1,5 @@
 import { newHtml, newTxt } from './dom';
 import { safeUrl } from './markdown';
-import { fallbackClass } from './fallback';
 
 /* A renderer for the simplest HTML, for untrusted text such as comment bodies from WordPress
    comment feeds. Like markdown.ts it builds DOM nodes, never HTML strings, and has its own small
@@ -8,15 +7,11 @@ import { fallbackClass } from './fallback';
 
    Only <p>, <div>, <br> and <a href> are kept, without any attributes but a link's href (http(s),
    mailto or tel, resolved against the base URL). Every other tag is dropped and its text kept,
-   except for elements whose content is not text (script, style, ...), which are dropped whole, as
-   are the fallback HTML elements (bigwide.net RFC-8) of the extensions the caller shows itself.
+   except for elements whose content is not text (script, style, ...), which are dropped whole.
    Character references are decoded. */
 
 /** Elements whose whole content is dropped, not just the tags. */
 const DROP_CONTENT = new Set(['script', 'style', 'template', 'noscript', 'textarea', 'title', 'iframe', 'object', 'svg', 'math', 'head', 'select']);
-
-/** Elements without content or end tag. */
-const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 
 /** Deeper nesting is flattened into the innermost kept element. */
 const MAX_DEPTH = 20;
@@ -50,17 +45,8 @@ function attr(attrs: string, name: string): string | undefined {
  *  compiles this file for ES5, where TypeScript rejects the y flag in a literal). */
 const TAG_RE = new RegExp(String.raw`<(\/?)([a-zA-Z][\w:-]*)((?:\s+[^\s"'>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>\x60]+))?)*)\s*\/?>`, 'y');
 
-/** Whether a tag's class list has one of `classes` as a token. */
-const hasClass = (attrs: string, classes: string[]) => {
-    const tokens = attr(attrs, 'class')?.split(/[ \t\n\f\r]+/);
-    return !!tokens && classes.some(c => tokens.includes(c));
-};
-
-/** Renders simple HTML into a fragment. Relative links resolve against `base`. `fallbacks`: the
- *  extensions whose fallback HTML (RFC-8, class `without-extension-<name>`) is dropped with its
- *  content, because the caller shows them itself. */
-export function renderSimpleHtml(html: string, base: string, fallbacks: readonly string[] = []): DocumentFragment {
-    const dropClasses = fallbacks.map(fallbackClass);
+/** Renders simple HTML into a fragment. Relative links resolve against `base`. */
+export function renderSimpleHtml(html: string, base: string): DocumentFragment {
     const frag = document.createDocumentFragment();
     // The open kept elements; stack[0] is the fragment.
     const stack: { name: string, node: Node }[] = [{ name: '', node: frag }];
@@ -106,10 +92,6 @@ export function renderSimpleHtml(html: string, base: string, fallbacks: readonly
         const closing = !!tag[1];
         const name = tag[2].toLowerCase();
 
-        if (!closing && !VOID.has(name) && dropClasses.length && hasClass(tag[3], dropClasses)) {
-            i = skipElement(html, i, name);
-            continue;
-        }
         if (DROP_CONTENT.has(name)) {
             if (!closing) {
                 const end = html.toLowerCase().indexOf(`</${name}`, i);
@@ -145,22 +127,4 @@ export function renderSimpleHtml(html: string, base: string, fallbacks: readonly
     }
     flush();
     return frag;
-}
-
-/** The position after the end tag of the element `name` whose content starts at `i`, counting
- *  nested elements of the same name. An unclosed <p> ends where the next one starts. */
-function skipElement(html: string, i: number, name: string): number {
-    const re = new RegExp(String.raw`<(\/?)${name}(?=[\s/>])[^>]*>`, 'gi');
-    re.lastIndex = i;
-    let m: RegExpExecArray | null;
-    for (let depth = 1; (m = re.exec(html));) {
-        if (m[1]) {
-            if (!--depth)
-                return re.lastIndex;
-        } else if (name == 'p')
-            return m.index;
-        else
-            depth++;
-    }
-    return html.length;
 }

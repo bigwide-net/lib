@@ -1,4 +1,4 @@
-export { createPostParts, createPostBody, POST_PARTS_FALLBACKS } from './post-card';
+export { createPostParts, createPostBody } from './post-card';
 export type { PostPartsOptions } from './post-card';
 export {
   SERVICE_NAMES, serviceForIframeSrc, createSessionConsent, createEmbedGate, gateEmbeds, activateEmbeds,
@@ -8,9 +8,8 @@ export { loadExternalScripts } from './external-scripts';
 export { prepareEmbedsOffline } from './offline-embeds';
 export {
   isPostImageInBody, isImageOnlyPost, postMediaKind, createMediaPlayer, showImageViewer, sanitizeHtmlClient,
-  safeSetHTML, retryNoReferrer, stabilizeImageDimensions, replyTargetHref, replyTargetLabel,
+  safeSetHTML, retryNoReferrer, stabilizeImageDimensions, replyTargetHref, replyTargetLabel, cardNamesReplyTarget,
 } from './post-content';
-export { INREPLYTO_EXTENSION, fallbackClass, removeFallbackElements, removeFallbackHtml } from './fallback';
 export { formatPublishedTime, parseAuthor } from './format';
 export { renderMarkdown } from './markdown';
 export { parseCommentsFeed, createComment, createCommentList, repliesLabel } from './comments';

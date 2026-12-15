@@ -235,11 +235,6 @@ describe('createComment', () => {
     expect(el.querySelector('.commentReplies')).toBeNull();
   });
 
-  it('leaves out the "In reply to …" line of an HTML body: the comment is shown below what it answers', () => {
-    const el = createComment({ html: '<p class="without-extension-source-inreplyto">In reply to <a href="https://rss.chat/?id=204">Dave</a></p><p>Yes.</p>' }, FEED_URL);
-    expect(el.querySelector('.commentBody')!.innerHTML).toBe('<p>Yes.</p>');
-  });
-
   it('does not let Markdown inject markup', () => {
     const el = createComment({ markdown: '<img src=x onerror=alert(1)> [a](javascript:alert(1))' }, FEED_URL);
     expect(el.querySelector('img, [onerror]')).toBeNull();
