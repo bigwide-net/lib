@@ -10,6 +10,7 @@ import {
   hydrateAttributedQuotes, hydrateUnsupportedCharts, hydrateInstagramEmbeds, hydrateTikTokEmbeds, hydrateThreadsEmbeds,
   showImageViewer, isPostImageInBody, postMediaKind, createMediaPlayer, replyTargetHref, replyTargetLabel, cardNamesReplyTarget,
 } from './post-content';
+import { hydrateSharingCards } from './sharing-cards';
 
 const EXT_LINK = { target: '_blank', rel: 'noopener noreferrer' } as const;
 
@@ -24,6 +25,8 @@ const EXT_LINK = { target: '_blank', rel: 'noopener noreferrer' } as const;
 export function createPostBody(html: string | undefined, consent: EmbedConsentApi, offline = false): HTMLDivElement {
   const body = newHtml('div', { class: 'postBody' }) as HTMLDivElement;
   safeSetHTML(body, html || '');
+  // First: the cards' own links and images replace the HTML that the steps below would treat.
+  hydrateSharingCards(body);
   body.querySelectorAll('a[href]').forEach(a => a.classList.add('flowFocussable'));
   hideGhostEmbedFallbackImages(body);
   normalizeAsides(body);

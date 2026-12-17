@@ -491,7 +491,7 @@ a.postHandle:hover {
    Glyph images (FEED_GLYPH_CLASS) are text, so a link with an emoji keeps its underline.
    Cards that draw their own box are excluded: this selector outranks theirs and would erase
    the box's bottom edge. */
-.postBody a:has(img:not(.feed-glyph)):not(.embedded-post, .digest-post-embed-card) {
+.postBody a:has(img:not(.feed-glyph)):not(.embedded-post, .digest-post-embed-card, .sharingCard) {
   border-bottom: none;
 }
 
@@ -695,6 +695,217 @@ a.postHandle:hover {
 .postBody blockquote.attributedQuote > cite::before,
 .postBody blockquote.attributedQuote > footer::before {
   content: "\2014\00a0";
+}
+
+/* Sharing cards (RFC-17, sharing-cards.ts): shares, quotes and link previews of other posts.
+   A share is a large card with the image on top, a link a compact one with a thumbnail on the
+   left, a quote the quoted passage with the source as a footer. Sans-serif like the meta lines:
+   it's someone else's post, summarized, not body text. */
+.postBody .sharingCard {
+  display: flex;
+  margin: 16px 0;
+  overflow: hidden;
+  border: 1px solid var(--pv-rule);
+  border-radius: 10px;
+  background: var(--pv-surface);
+  color: var(--pv-text);
+  font-family: var(--pv-ui-font);
+  font-style: normal;
+  line-height: 1.4;
+}
+
+.postBody a.sharingCard {
+  border-bottom: 1px solid var(--pv-rule);
+  color: var(--pv-text);
+  text-decoration: none;
+  transition: border-color 0.15s ease;
+}
+
+.postBody a.sharingFooter {
+  border-bottom: 0;
+  color: var(--pv-text);
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .postBody a.sharingCard:hover {
+    border-color: var(--pv-text-faint);
+    color: inherit;
+  }
+  .postBody a.sharingFooter:hover {
+    background: var(--pv-tint);
+    color: inherit;
+  }
+  .postBody a.sharingCard:hover .sharingTitle,
+  .postBody a.sharingFooter:hover .sharingTitle {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 2px;
+  }
+}
+
+.postBody .sharingShare {
+  flex-direction: column;
+}
+
+.postBody .sharingLink {
+  flex-direction: row;
+}
+
+.postBody .sharingImage {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  background: var(--pv-placeholder);
+}
+
+.postBody .sharingImage img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100% !important;
+  max-width: none;
+  margin: 0;
+  border-radius: 0;
+  object-fit: cover;
+}
+
+.postBody .sharingShare .sharingImage {
+  aspect-ratio: 1.91;
+  border-bottom: 1px solid var(--pv-rule);
+}
+
+.postBody .sharingLink .sharingImage {
+  width: 30%;
+  max-width: 200px;
+  min-height: 100px;
+  border-right: 1px solid var(--pv-rule);
+}
+
+.postBody .sharingText {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+  padding: 12px 16px 14px;
+}
+
+.postBody .sharingLink .sharingText {
+  justify-content: center;
+}
+
+.postBody .sharingSource {
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--pv-text-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.postBody .sharingSite {
+  font-weight: 600;
+}
+
+.postBody .sharingTitle {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 1.05em;
+  font-weight: 650;
+  color: var(--pv-text-strong);
+  overflow-wrap: anywhere;
+}
+
+/* A microblog post has no title: its text stands in for it, not as a headline. */
+.postBody .sharingTitle.sharingTitleText {
+  -webkit-line-clamp: 3;
+  font-size: 0.95em;
+  font-weight: 450;
+}
+
+.postBody .sharingSummary {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 0.85em;
+  color: var(--pv-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.postBody .sharingDomain {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--pv-text-faint);
+}
+
+.postBody .sharingQuote {
+  flex-direction: column;
+}
+
+.postBody .sharingQuoted {
+  padding: 16px 20px 18px;
+  background: var(--pv-tint);
+  border-bottom: 1px solid var(--pv-rule);
+  font-family: var(--pv-body-font, inherit);
+  font-size: 1.05em;
+  line-height: 1.55;
+  color: var(--pv-text);
+}
+
+.postBody .sharingQuoted::before {
+  content: "\201C";
+  display: block;
+  height: 0.6em;
+  margin-bottom: 6px;
+  font-family: Georgia, serif;
+  font-size: 2.2em;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--pv-accent);
+}
+
+.postBody .sharingQuoted > :last-child {
+  margin-bottom: 0;
+}
+
+.postBody .sharingFooter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+}
+
+.postBody .sharingFooter .sharingText {
+  gap: 2px;
+  padding: 0;
+}
+
+.postBody .sharingFooter .sharingTitle {
+  -webkit-line-clamp: 1;
+  font-size: 0.9em;
+}
+
+.postBody .sharingFooter .sharingImage {
+  width: 48px;
+  height: 48px;
+  border-radius: 6px;
+}
+
+.postBody .sharingArrow {
+  flex: none;
+  color: var(--pv-text-faint);
+}
+
+@media (max-width: 480px) {
+  .postBody .sharingLink .sharingImage {
+    width: 96px;
+  }
+  .postBody .sharingText {
+    padding: 10px 12px 12px;
+  }
 }
 
 /* Social embeds ship as a styled blockquote that embed.js replaces with an
