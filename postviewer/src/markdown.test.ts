@@ -9,6 +9,14 @@ const html = (md: string) => {
 const LINK = 'target="_blank" rel="noopener nofollow ugc"';
 
 describe('renderMarkdown', () => {
+    it('makes links of bare URLs unless linkify is off; autolinks and Markdown links stay', () => {
+        const md = 'See https://a.example/x, <https://b.example/> and [c](https://c.example/).';
+        expect(html(md)).toBe(`<p>See <a href="https://a.example/x" ${LINK}>https://a.example/x</a>, <a href="https://b.example/" ${LINK}>https://b.example/</a> and <a href="https://c.example/" ${LINK}>c</a>.</p>`);
+        const div = document.createElement('div');
+        div.appendChild(renderMarkdown(md, BASE, {linkify: false}));
+        expect(div.innerHTML).toBe(`<p>See https://a.example/x, <a href="https://b.example/" ${LINK}>https://b.example/</a> and <a href="https://c.example/" ${LINK}>c</a>.</p>`);
+    });
+
     it('renders headings one level down, paragraphs and rules', () => {
         expect(html('# Title\n\n### About Jordan\nI’m an outdoor enthusiast.\nSecond line.\n\n---\n\nEnd'))
             .toBe('<h2>Title</h2><h4>About Jordan</h4><p>I’m an outdoor enthusiast. Second line.</p><hr><p>End</p>');

@@ -7,11 +7,20 @@ import { addHtml, newHtml, newTxt } from './dom';
 
    Covers ATX and setext headings, paragraphs, hard breaks, emphasis, strong, strikethrough, code
    spans and fences, block quotes, nested lists, rules, inline/reference links and images,
-   autolinks and bare URLs, and footnotes. Headings move down one level (# → h2), as the page
+   autolinks and bare URLs (unless the linkify option is off), and footnotes. Headings move down one level (# → h2), as the page
    around the text already has its h1. */
+
+/** Options of renderMarkdown(). */
+export interface MarkdownOptions {
+    /** Whether bare URLs (https://… in the text) become links. Default true. Autolinks (<https://…>) and links in
+     *  Markdown syntax are links either way. Off for text whose rules allow no links that the author didn't make, as
+     *  a server that rendered the Markdown without linkify (markdown-it's default) checked it. */
+    linkify?: boolean;
+}
 
 interface Ctx {
     base: string;
+    linkify: boolean;
     refs: Map<string, {url: string, title?: string}>;
     notes: Map<string, string>;
     /** Footnotes in the order they are referenced. */
@@ -372,7 +381,7 @@ function renderInline(s: string, ctx: Ctx, parent: Node): void {
             }
         }
 
-        if (c == 'h' && !WORD_CHAR.test(s[i - 1] ?? '')) {
+        if (c == 'h' && ctx.linkify && !WORD_CHAR.test(s[i - 1] ?? '')) {
             const url = BARE_URL_RE.exec(rest);
             if (url) {
                 flush();
@@ -411,8 +420,8 @@ function renderInline(s: string, ctx: Ctx, parent: Node): void {
 }
 
 /** Renders Markdown into a fragment. Relative links and images resolve against `base`. */
-export function renderMarkdown(md: string, base: string): DocumentFragment {
-    const ctx: Ctx = {base, refs: new Map(), notes: new Map(), noteOrder: []};
+export function renderMarkdown(md: string, base: string, options: MarkdownOptions = {}): DocumentFragment {
+    const ctx: Ctx = {base, linkify: options.linkify ?? true, refs: new Map(), notes: new Map(), noteOrder: []};
     const lines = collectDefinitions(md.replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?-->/g, '').split('\n'), ctx);
     const frag = document.createDocumentFragment();
     renderBlocks(lines, ctx, frag);

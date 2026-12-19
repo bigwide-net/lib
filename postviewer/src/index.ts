@@ -13,7 +13,7 @@ export {
 export { hydrateSharingCards, parseSharingCard, renderSharingCard, formatCardDate } from './sharing-cards';
 export type { SharingCard, SharingCardKind } from './sharing-cards';
 export { formatPublishedTime, parseAuthor } from './format';
-export { renderMarkdown } from './markdown';
+export { renderMarkdown, type MarkdownOptions } from './markdown';
 export { parseCommentsFeed, createComment, createCommentList, repliesLabel } from './comments';
 export type { FeedComment, CommentOptions } from './comments';
 export { parseReactions, parseRssReactions, reactionPolicy, RM_NS, MAX_REACTIONS } from './reactions';
